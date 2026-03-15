@@ -1,0 +1,146 @@
+Full ECS Fargate Deployment Steps
+1️⃣ Prepare Docker Image
+
+Make sure your Docker image is ready and tagged for ECR:
+
+docker build -t productapi123 .
+docker tag productapi123:latest 222383706627.dkr.ecr.ap-south-1.amazonaws.com/productapi123:latest
+
+Push to ECR:
+
+aws ecr get-login-password --region ap-south-1 | docker login --username AWS --password-stdin 222383706627.dkr.ecr.ap-south-1.amazonaws.com
+docker push 222383706627.dkr.ecr.ap-south-1.amazonaws.com/productapi123:latest
+2️⃣ Create ECS Cluster
+
+Go to ECS → Clusters → Create Cluster.
+
+Choose Networking only (Fargate).
+
+Enter Cluster name (e.g., ProductApiCluster).
+
+Create the cluster.
+
+3️⃣ Create a Target Group for ALB
+
+Go to EC2 → Target Groups → Create Target Group.
+
+Target type: IP.
+
+Protocol: HTTP, Port: 8080 (container port).
+
+VPC: choose your VPC (e.g., vpc-026b35b80d0e77882).
+
+Health check path: /swagger or /health.
+
+Create the target group (e.g., awsecs).
+
+4️⃣ Create an Application Load Balancer (ALB)
+
+Go to EC2 → Load Balancers → Create Load Balancer → Application Load Balancer.
+
+Name: product123
+
+Scheme: Internet-facing
+
+IP type: IPv4
+
+Listener: HTTP → 8080
+
+Availability zones: select at least 2-3 subnets.
+
+Security group: sg-06ceac78365d9efe0 (allow inbound 8080 from 0.0.0.0/0)
+
+Default target group: choose the target group created in Step 3 (awsecs)
+
+Create the ALB.
+
+5️⃣ Create ECS Task Definition
+
+Go to ECS → Task Definitions → Create new Task Definition → Fargate.
+
+Task Role: optional or ecsTaskExecutionRole.
+
+Network mode: awsvpc.
+
+Task size:
+
+CPU: 1024 (1 vCPU)
+
+Memory: 3072 MiB (3 GiB)
+
+Add container:
+
+Container name: productApi123
+
+Image: 222383706627.dkr.ecr.ap-south-1.amazonaws.com/productapi123:latest
+
+Port mappings: 8080:8080
+
+Auto-remove container on stop (optional)
+
+Save task definition.
+
+6️⃣ Create ECS Service
+
+Go to ECS → Clusters → ProductApiCluster → Create Service.
+
+Launch type: Fargate
+
+Service name: productApi123-service
+
+Task Definition: choose the one created above.
+
+Number of tasks (desired count): 1-2
+
+Enable Load Balancing:
+
+Load balancer type: Application Load Balancer
+
+Container: productApi123:8080
+
+Load balancer: product123
+
+Target group: awsecs
+
+Health check grace period: 60 seconds (to give container time to start)
+
+Security groups: select sg-06ceac78365d9efe0
+
+Subnets: pick private subnets (or public if internet-facing)
+
+Enable Service Auto Scaling (optional)
+
+Click Create Service
+
+7️⃣ Verify Deployment
+
+Go to Target Group → Targets:
+
+Check that the target IP is Healthy.
+
+Go to ALB → DNS name:
+
+Test:
+
+http://<ALB-DNS>:8080/swagger/index.html
+
+If everything is healthy, your ECS service is live!
+
+8️⃣ (Optional) Security
+
+You can restrict Inbound traffic to only the ALB SG instead of 0.0.0.0/0 for security.
+
+Enable HTTPS on ALB using Listener → Add HTTPS listener → attach SSL certificate.
+
+✅ Summary Diagram of Flow
+
+Internet
+   │
+   ▼
+ALB (8080) - Security Group allows 8080
+   │
+   ▼
+Target Group (awsecs) - Health check /swagger
+   │
+   ▼
+ECS Fargate Task (productApi123) - Container port 8080
